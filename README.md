@@ -25,4 +25,11 @@ require("den.tools").yazi_buffer_dir()
 - `edit(files, opts)` - open files in this Neovim (called by tools)
 - `quit_all()` - quit Neovim and end its tool sessions
 - `tools` - launchers: lazygit, yazi, scooter, jitui, shell, ...
+
+## Clipboard
+
+Inside a den session Neovim copies through the terminal (OSC 52): the session
+can be drawn on another machine's screen, where a local `wl-copy` would fill
+that machine's clipboard instead of the one in front of you. This is a default
+only - a `vim.g.clipboard` of your own wins.
 # den.nvim

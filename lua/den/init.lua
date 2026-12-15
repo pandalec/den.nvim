@@ -27,6 +27,10 @@ local RUNTIME = vim.env.XDG_RUNTIME_DIR and vim.fs.joinpath(vim.env.XDG_RUNTIME_
 
 vim.env.ZMX_SESSION = nil
 
+-- A den session can be drawn on another machine's screen, where a local
+-- wl-copy fills the wrong clipboard. An explicit setting wins.
+if vim.env.DEN_SESSION and vim.g.clipboard == nil then vim.g.clipboard = "osc52" end
+
 local busy = {}
 local quitting = false
 
