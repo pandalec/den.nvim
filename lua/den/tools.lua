@@ -18,10 +18,10 @@ end
 function M.lazygit()
   local root = vim.fs.root(vim.fn.getcwd(), ".git")
   if not root then return warn("This is not a Git repository!") end
-  workspace.open("lazygit", { "lazygit" }, { dir = root })
+  workspace.open("lazygit", nil, { dir = root })
 end
 
-function M.yazi(dir) workspace.open("yazi", { "yazi" }, { dir = dir }) end
+function M.yazi(dir) workspace.open("yazi", nil, { dir = dir }) end
 
 function M.yazi_buffer_dir()
   local file = buffer_file()
@@ -82,7 +82,7 @@ function M.jitui_local()
 end
 
 for _, tool in ipairs({ "gratui", "claude", "vibe" }) do
-  M[tool] = function() workspace.open(tool, { tool }) end
+  M[tool] = function() workspace.open(tool, nil) end
 end
 
 function M.gratui_local()

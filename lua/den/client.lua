@@ -92,11 +92,13 @@ local function detach_on_error(args, result)
 end
 
 function M.tool(name, dir, argv, env)
-  local cmd = { "den", "tool", name, dir }
+  local cmd = { "den", "tab", name, dir }
   for key, value in pairs(env or {}) do table.insert(cmd, ("--env=%s=%s"):format(key, value)) end
-  table.insert(cmd, "--")
-  vim.list_extend(cmd, argv)
-  vim.system(cmd, { text = true }, function(result) detach_on_error({ "tool" }, result) end)
+  if argv and #argv > 0 then
+    table.insert(cmd, "--")
+    vim.list_extend(cmd, argv)
+  end
+  vim.system(cmd, { text = true }, function(result) detach_on_error({ "tab" }, result) end)
 end
 
 function M.focus(name)

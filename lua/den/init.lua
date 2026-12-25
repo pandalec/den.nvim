@@ -36,8 +36,6 @@ local quitting = false
 
 local function slug(text) return (text:gsub("[^%w._-]", "_")) end
 
--- den exports DEN_SESSION / DEN_PROJECT into every tool process, so the
--- identity survives :restart and needs no lookup.
 local function own() return vim.env.DEN_SESSION end
 
 local function title(tool) return tool end
@@ -110,8 +108,9 @@ local function open(tool, argv, opts)
   dir = vim.uv.fs_realpath(dir) or dir
   local name = M.session_name(tool, dir)
   if busy[name] or quitting then return false end
+  local configured = argv == nil or #argv == 0
   local function launch()
-    if vim.fn.executable(argv[1]) == 0 then
+    if not configured and vim.fn.executable(argv[1]) == 0 then
       notify(argv[1] .. " not found", vim.log.levels.WARN)
       return nil
     end
@@ -119,9 +118,13 @@ local function open(tool, argv, opts)
       notify(tool .. " is the session this Neovim runs in", vim.log.levels.WARN)
       return nil
     end
-    if vim.env.DEN_PROJECT and den.available() then
+    if vim.env.DEN_WORKSPACE and den.available() then
       den.tool(tool, dir, argv, { NVIM = address() })
       return den
+    end
+    if configured then
+      notify(tool .. " is a configured den tool and needs a den workspace", vim.log.levels.WARN)
+      return nil
     end
     local args = vim.fn.sha256(table.concat(argv, "\0")):sub(1, 8)
     if float.stale(name, args) then float.close(name) end
@@ -162,9 +165,6 @@ function M.send(tool, argv, text, opts)
 end
 
 function M.present()
-  -- Inside a den session ask den to show the tab: it knows where the tab is
-  -- drawn. On a den host driven from another machine that is not this one,
-  -- and the surface id in the session env belongs to a screen nobody looks at.
   local session = own()
   if session and den.available() then
     den.focus(session)

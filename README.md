@@ -1,13 +1,13 @@
 # den.nvim
 
 Neovim client for den: opens tools (yazi, lazygit,
-scooter, shell, ...) as tabs of the project window, and falls back to
-floating zmx terminals when Neovim does not run inside a den session.
+scooter, shell, ...) as tabs of the workspace screen, and falls back to
+floating terminals when Neovim does not run inside a den session.
 
 ## Requirements
 
 - Neovim nightly (uses `vim.async`)
-- `den` >= 0.2.1 (`DEN_SESSION` / `DEN_PROJECT` are exported into tool
+- `den` >= 0.10.12 (`DEN_SESSION` / `DEN_WORKSPACE` are exported into tool
   processes, so the identity survives `:restart`)
 
 ## Usage
@@ -20,7 +20,10 @@ require("den").open("btop", { "btop" })
 require("den.tools").yazi_buffer_dir()
 ```
 
-- `open(tool, argv, { dir })` - tool tab via `den tool`, else float
+- `open(tool, argv, { dir })` - tool tab via `den tab`, else float; a nil or
+  empty `argv` marks a configured tool: the host `[[tools]]` registry (or the
+  tool name on PATH) supplies the command, and outside den it warns instead
+  of floating
 - `send(tool, argv, text, { dir })` - open the tool and paste `text`
 - `edit(files, opts)` - open files in this Neovim (called by tools)
 - `quit_all()` - quit Neovim and end its tool sessions
