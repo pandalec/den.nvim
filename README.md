@@ -1,6 +1,6 @@
 # den.nvim
 
-Neovim client for [den](https://github.com/pandale/den): opens tools (yazi,
+Neovim client for [den](https://github.com/pandalec/den): opens tools (yazi,
 lazygit, scooter, shell, ...) as tabs of the workspace screen, and falls back
 to floating terminals when Neovim does not run inside a den session.
 
