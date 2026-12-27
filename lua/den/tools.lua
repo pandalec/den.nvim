@@ -16,7 +16,7 @@ local function project_root()
 end
 
 function M.lazygit()
-  local root = vim.fs.root(vim.fn.getcwd(), ".git")
+  local root = vim.fs.root(workspace.default_dir(), ".git")
   if not root then return warn("This is not a Git repository!") end
   workspace.open("lazygit", nil, { dir = root })
 end

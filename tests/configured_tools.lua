@@ -175,6 +175,50 @@ check("explicit outside den missing binary warns", wait_for(function() return #n
 check("explicit outside den missing binary no float", #float_attach == fbefore)
 check("explicit outside den not found text", notifications[#notifications].msg:find("not found", 1, true) ~= nil)
 
+local previous_cwd = vim.fn.getcwd(-1, -1)
+local temp = vim.fn.tempname()
+local workspace_dir = temp .. "/workspace"
+local buffer_dir = temp .. "/buffer"
+vim.fn.mkdir(workspace_dir .. "/.git", "p")
+vim.fn.mkdir(buffer_dir .. "/.git", "p")
+vim.cmd("cd " .. vim.fn.fnameescape(workspace_dir))
+vim.cmd("bcd " .. vim.fn.fnameescape(buffer_dir))
+workspace_dir = vim.uv.fs_realpath(workspace_dir)
+buffer_dir = vim.uv.fs_realpath(buffer_dir)
+eq("cwd fixture global", vim.fn.getcwd(-1, -1), workspace_dir)
+eq("cwd fixture buffer", vim.fn.getcwd(), buffer_dir)
+
+vim.env.DEN_WORKSPACE = "testws"
+
+before = #system_calls
+den.open("vibe", nil)
+check("den default reaches den with buffer cwd", wait_for(function() return #system_calls > before end))
+c = last_cmd()
+eq("den default ignores buffer cwd", c[4], workspace_dir)
+
+before = #system_calls
+tools.lazygit()
+check("lazygit reaches den with buffer cwd", wait_for(function() return #system_calls > before end))
+c = last_cmd()
+eq("lazygit ignores buffer cwd", c[4], workspace_dir)
+
+before = #system_calls
+den.open("yazi", nil, { dir = buffer_dir })
+check("explicit dir reaches den with buffer cwd", wait_for(function() return #system_calls > before end))
+c = last_cmd()
+eq("explicit dir beats workspace cwd", c[4], buffer_dir)
+
+vim.env.DEN_WORKSPACE = nil
+
+fbefore = #float_attach
+den.open("btop", { "sh" })
+check("outside den default floats with buffer cwd", wait_for(function() return #float_attach > fbefore end))
+eq("outside den keeps buffer cwd", float_attach[#float_attach].opts.cwd, buffer_dir)
+
+vim.cmd("bcd!")
+vim.cmd("cd " .. vim.fn.fnameescape(previous_cwd))
+vim.fn.delete(temp, "rf")
+
 print(("passed %d, failed %d"):format(successes, #failures))
 if #failures > 0 then
   vim.cmd("cq")

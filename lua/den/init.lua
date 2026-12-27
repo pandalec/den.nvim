@@ -103,8 +103,13 @@ function M.session_name(tool, dir)
   )
 end
 
+function M.default_dir()
+  if vim.env.DEN_WORKSPACE then return vim.fn.getcwd(-1, -1) end
+  return vim.fn.getcwd()
+end
+
 local function open(tool, argv, opts)
-  local dir = opts.dir or vim.fn.getcwd()
+  local dir = opts.dir or M.default_dir()
   dir = vim.uv.fs_realpath(dir) or dir
   local name = M.session_name(tool, dir)
   if busy[name] or quitting then return false end
