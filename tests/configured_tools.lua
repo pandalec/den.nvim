@@ -23,6 +23,7 @@ local float_attach = {}
 local float_calls = {}
 local float_behavior = { stale = false, focus = false }
 local tab_delay = 0
+local float_delay = 0
 
 vim.system = function(cmd, opts, on_exit)
   table.insert(system_calls, { cmd = cmd, opts = opts })
@@ -53,6 +54,9 @@ vim.fn.executable = function(name) return executable_map[name] or 0 end
 package.loaded["den.float"] = {
   stale = function(name, args)
     table.insert(float_calls, { op = "stale", name = name, args = args })
+    if float_delay > 0 then
+      vim.async.await(function(done) vim.defer_fn(done, float_delay) end)
+    end
     return float_behavior.stale
   end,
   focus = function(name)
@@ -407,7 +411,101 @@ check("concurrent sends drop no text", not dropped, vim.inspect(notifications))
 tab_delay = 0
 pump(50)
 
+tab_delay = 150
+smark = #system_calls
+den.send("alpha", { "sh" }, "echo argv-one", { dir = "/tmp" })
+check("argv test first send opens", wait_for(function() return count_calls("tab", smark) == 1 end))
+den.send("alpha", { "sh", "-c", "echo argv-two" }, "echo argv-two", { dir = "/tmp" })
+check("different argv launches its own tab", wait_for(function() return count_calls("tab", smark) == 2 end))
+check("different argv both deliver", wait_for(function() return count_calls("send", smark) == 2 end))
+tab_delay = 0
+pump(50)
+
+tab_delay = 150
+smark = #system_calls
+nmark = #notifications
+den.open("alpha", nil, { dir = "/tmp" })
+check("configured open starts", wait_for(function() return count_calls("tab", smark) == 1 end))
+den.open("alpha", { "no-such-binary-xyz" }, { dir = "/tmp" })
+check("explicit request keeps its own executable check", wait_for(function() return #notifications > nmark end))
+check("missing binary warning text", notifications[#notifications].msg:find("not found", 1, true) ~= nil)
+pump(50)
+eq("missing binary makes no second tab call", count_calls("tab", smark), 1)
+tab_delay = 0
+pump(50)
+
+tab_delay = 150
+smark = #system_calls
+nmark = #notifications
+den.send("alpha", { "sh" }, "echo w1", { dir = "/tmp" })
+check("three waiters first send opens", wait_for(function() return count_calls("tab", smark) == 1 end))
+den.send("alpha", { "sh" }, "echo w2", { dir = "/tmp" })
+den.send("alpha", { "sh" }, "echo w3", { dir = "/tmp" })
+check("three waiters all deliver", wait_for(function() return count_calls("send", smark) == 3 end))
+eq("three waiters share one tab open", count_calls("tab", smark), 1)
+local dropped3 = false
+for i = nmark + 1, #notifications do
+  if notifications[i].msg:find("still being opened", 1, true) or notifications[i].msg:find("failed to open", 1, true) then
+    dropped3 = true
+  end
+end
+check("three waiters drop nothing", not dropped3, vim.inspect(notifications))
+tab_delay = 0
+pump(50)
+
+rawset(vim.cmd, "qall", function() end)
+tab_delay = 150
+smark = #system_calls
+nmark = #notifications
+den.send("alpha", { "sh" }, "echo quit-owner", { dir = "/tmp" })
+check("quit test owner opens", wait_for(function() return count_calls("tab", smark) == 1 end))
+den.send("alpha", { "sh" }, "echo quit-waiter", { dir = "/tmp" })
+den.quit_all()
+check("quit vs waiter both deliver", wait_for(function() return count_calls("send", smark) == 2 end))
+eq("quit vs waiter share one tab", count_calls("tab", smark), 1)
+pump(200)
+rawset(vim.cmd, "qall", nil)
+tab_delay = 0
+smark = #system_calls
+den.send("alpha", { "sh" }, "echo after-quit", { dir = "/tmp" })
+check("open works after quit_all", wait_for(function() return count_calls("send", smark) == 1 end))
+pump(50)
+
 vim.env.DEN_WORKSPACE = nil
+
+mark = #float_calls
+nmark = #notifications
+float_delay = 150
+local real_attach = package.loaded["den.float"].attach
+package.loaded["den.float"].attach = function() error("attach boom") end
+den.send("btop", { "sh" }, "echo fail-owner", { dir = "/tmp" })
+check("failed owner reaches stale", wait_for(function() return #float_ops_since("stale", mark) > 0 end))
+den.send("btop", { "sh" }, "echo fail-waiter", { dir = "/tmp" })
+check("failed waiter also notifies", wait_for(function()
+  local n = 0
+  for i = nmark + 1, #notifications do
+    if notifications[i].msg:find("failed to open", 1, true) then n = n + 1 end
+  end
+  return n >= 2
+end), vim.inspect(notifications))
+package.loaded["den.float"].attach = real_attach
+float_delay = 0
+pump(50)
+
+vim.env.DEN_WORKSPACE = ""
+eq("empty DEN_WORKSPACE: default_dir uses buffer cwd", den.default_dir(), vim.fn.getcwd())
+fmark = #float_attach
+smark = #system_calls
+den.open("btop", { "sh" }, { dir = "/tmp" })
+check("empty DEN_WORKSPACE floats instead of den", wait_for(function() return #float_attach > fmark end))
+pump(50)
+local den_calls = 0
+for i = smark + 1, #system_calls do
+  if system_calls[i].cmd[1] == "den" then den_calls = den_calls + 1 end
+end
+eq("empty DEN_WORKSPACE makes no den calls", den_calls, 0)
+vim.env.DEN_WORKSPACE = nil
+pump(50)
 
 vim.cmd("bcd!")
 vim.cmd("cd " .. vim.fn.fnameescape(previous_cwd))

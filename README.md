@@ -62,3 +62,7 @@ active den sessions. It requires `EXPECT_DEN_VERSION` and checks the installed
 `den --version` against it; `EXPECT_HOSTNAME` and `ASSIGNMENT_MARKER` add
 identity checks when set. CI runs the unit suite and this lane on every push
 and pull request against den 0.10.12 and 0.11.0.
+
+At the tested HEAD both den-a VM lanes passed 10/10 (den 0.10.12 and den
+0.11.0) and the host-safe suite passed 174/174 on Neovim 0.13.0; CI evidence
+links are added to CHANGELOG.md once a pull request exists.

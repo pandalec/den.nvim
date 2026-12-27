@@ -51,10 +51,13 @@ No timeout code was changed and no leak fix is claimed.
 
 ### Tests and CI
 
-- 94 tests in `tests/configured_tools.lua`, 50 contract tests in
+- 114 tests in `tests/configured_tools.lua`, 50 contract tests in
   `tests/client_contract.lua` (fixtures, exact argv, JSON parsing), 10 timeout
-  tests in `tests/timeout.lua`: 154 host-safe tests, all passing on
-  Neovim 0.13.0.
+  tests in `tests/timeout.lua`: 174 host-safe tests, all passing on
+  Neovim 0.13.0. Coverage includes different-argv and configured-vs-explicit
+  requests not joining, three concurrent waiters sharing one open,
+  quit-vs-waiter double-pawait, failed-owner error propagation, and empty
+  DEN_WORKSPACE handling.
 - `.github/workflows/ci.yml` runs the unit/contract suite and a real-daemon
   integration lane on every push and pull request, against den 0.10.12
   (minimum) and 0.11.0 (current) on GitHub-hosted runners, with
@@ -64,26 +67,44 @@ No timeout code was changed and no leak fix is claimed.
 - `tests/integration/run.sh` verifies in a headless, fully isolated daemon
   that `send()` and `shell_send()` deliver text to the correct tool tab and
   that `client.tool` returns the daemon's actual session name.
-- Concurrent `send()` calls for the same tool and directory now share the
-  in-flight open instead of dropping text as "still being opened". Both
-  payloads are delivered through one tab open; the order of two concurrent
-  sends is not guaranteed.
+- Concurrent `send()` calls for the same complete launch request (tool,
+  realpath dir, configured/explicit argv identity) share the in-flight open
+  instead of dropping text as "still being opened". Identical requests
+  produce one tab open and deliver every payload; different argv or
+  configured-vs-explicit requests launch separately and keep their own
+  executable check. Owner task errors propagate to waiters as a
+  "failed to open" notification instead of failing silently. The order of
+  two concurrent sends is not guaranteed.
+- An empty `DEN_WORKSPACE` is treated as absent, matching the CLI; the dead
+  "still being opened" branch is removed (only quitting returns false).
 
 ### Evidence
 
-Verified so far, at the commit this release is tagged from:
+Verified at the tested HEAD (re-run after the final hardening commit, before
+tagging):
 
-- Host-safe suite: 154/154 passing on Neovim 0.13.0 (94 + 50 + 10 above).
-- Real-daemon lane on the disposable VM den-a with den/dend 0.11.0:
-  10/10 checks passed, including both send paths landing in the correct tab
-  and the self-open guard creating no session. Headless (`compositor no`),
-  private HOME/XDG/ZMX state, default guest daemon untouched.
-- Pending: the den 0.10.12 minimum-version lane (requires a main-agent
-  controlled VM version switch), the CI runs (no pull request exists yet),
-  and the evidence URLs, which are added here before tagging.
+- Host-safe suite: 174/174 passing on Neovim 0.13.0 (114 + 50 + 10 above).
+- Real-daemon lane on the disposable VM den-a with den/dend 0.11.0: 10/10
+  checks passed.
+- Real-daemon lane on den-a with the separate den/dend 0.10.12 toolchain
+  (minimum version): 10/10 checks passed, including the bracketed-paste
+  readiness probe working through `den capture --visible`.
+- Both lanes run headless (`compositor no`) with private HOME/XDG/ZMX state;
+  the default guest daemon and system den were never touched.
+- Pending: the CI runs (no pull request exists yet) and the evidence URLs,
+  which are added here before tagging.
+
+### Residual caveats
+
+- The order of two concurrent sends to the same tab is not guaranteed.
+- Lua and Rust slug rules can diverge for non-ASCII tool names; shipped tool
+  names are ASCII, and the post-launch self-open backstop covers any mismatch.
+- Errors inside fire-and-forget async tasks outside the handled paths follow
+  vim.async top-level task semantics; every handled path (open failure,
+  not-ready, send failure, quitting) notifies explicitly.
 
 ## Requirements
 
 - Neovim 0.13+ (vim.async; tested with 0.13.0)
-- den >= 0.10.12 (minimum; source-verified, VM lane pending) and 0.11.0
-  (current; VM lane passed on den-a)
+- den >= 0.10.12 (minimum; VM lane passed on den-a) and 0.11.0 (current;
+  VM lane passed on den-a)
