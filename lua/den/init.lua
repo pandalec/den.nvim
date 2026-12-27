@@ -38,6 +38,17 @@ local function slug(text) return (text:gsub("[^%w._-]", "_")) end
 
 local function own() return vim.env.DEN_SESSION end
 
+local function workspace_env()
+  local ws = vim.env.DEN_WORKSPACE
+  if ws and ws ~= "" then return ws end
+end
+
+local function request_key(tool, dir, argv, configured)
+  local parts = { tool, dir, configured and "configured" or "explicit" }
+  if not configured then vim.list_extend(parts, argv) end
+  return table.concat(parts, "\0")
+end
+
 local function title(tool) return tool end
 
 function M.surface()
@@ -104,7 +115,7 @@ function M.session_name(tool, dir)
 end
 
 function M.default_dir()
-  if vim.env.DEN_WORKSPACE then return vim.fn.getcwd(-1, -1) end
+  if workspace_env() then return vim.fn.getcwd(-1, -1) end
   return vim.fn.getcwd()
 end
 
@@ -112,20 +123,33 @@ local function open(tool, argv, opts)
   local dir = opts.dir or M.default_dir()
   dir = vim.uv.fs_realpath(dir) or dir
   local name = M.session_name(tool, dir)
-  if busy[name] or quitting then return false end
   local configured = argv == nil or #argv == 0
+  local key = request_key(tool, dir, argv, configured)
+  if quitting then return false end
+  local inflight = busy[key]
+  if inflight then
+    local ok, target, target_name = async.pawait(inflight)
+    if not ok then return nil, nil, target end
+    return target, target_name
+  end
   local function launch()
     if not configured and vim.fn.executable(argv[1]) == 0 then
       notify(argv[1] .. " not found", vim.log.levels.WARN)
       return nil
     end
-    if name == own() then
-      notify(tool .. " is the session this Neovim runs in", vim.log.levels.WARN)
-      return nil
-    end
-    if vim.env.DEN_WORKSPACE and den.available() then
-      den.tool(tool, dir, argv, { NVIM = address() })
-      return den
+    local ws = workspace_env()
+    if ws and den.available() then
+      if own() == ws .. ":" .. slug(tool) then
+        notify(tool .. " is the session this Neovim runs in", vim.log.levels.WARN)
+        return nil
+      end
+      local session = den.tool(tool, dir, argv, { NVIM = address() })
+      if not session then return nil end
+      if session == own() then
+        notify(tool .. " is the session this Neovim runs in", vim.log.levels.WARN)
+        return nil
+      end
+      return den, session
     end
     if configured then
       notify(tool .. " is a configured den tool and needs a den workspace", vim.log.levels.WARN)
@@ -133,28 +157,31 @@ local function open(tool, argv, opts)
     end
     local args = vim.fn.sha256(table.concat(argv, "\0")):sub(1, 8)
     if float.stale(name, args) then float.close(name) end
-    if float.focus(name) then return float end
-    if float.attach(name, argv, { cwd = dir, title = title(tool), args = args }) then return float end
+    if float.focus(name) then return float, name end
+    if float.attach(name, argv, { cwd = dir, title = title(tool), args = args }) then return float, name end
   end
   local task = async.run(function() return launch() end)
-  busy[name] = task
-  local ok, target = async.pawait(task)
-  busy[name] = nil
-  if not ok then error(target, 0) end
-  return target, name
+  busy[key] = task
+  local ok, target, target_name = async.pawait(task)
+  busy[key] = nil
+  if not ok then return nil, nil, target end
+  return target, target_name
 end
 
 function M.open(tool, argv, opts)
-  async.run(function() open(tool, argv, opts or {}) end)
+  async.run(function()
+    local _, _, err = open(tool, argv, opts or {})
+    if err then notify(("%s failed to open: %s"):format(tool, tostring(err)), vim.log.levels.WARN) end
+  end)
 end
 
 function M.send(tool, argv, text, opts)
   async.run(function()
-    local target, name = open(tool, argv, opts or {})
-    if target == false then
-      local why = quitting and "Neovim is quitting" or tool .. " is still being opened"
-      return notify("Text not sent: " .. why, vim.log.levels.WARN)
+    local target, name, err = open(tool, argv, opts or {})
+    if err then
+      return notify(("Text not sent: %s failed to open: %s"):format(tool, tostring(err)), vim.log.levels.WARN)
     end
+    if target == false then return notify("Text not sent: Neovim is quitting", vim.log.levels.WARN) end
     if not target then return end
     local body = text:gsub("\27%[20[01]~", ""):gsub("\n+$", "")
     local payload = "\5\21\27[200~" .. body .. "\27[201~\r"
