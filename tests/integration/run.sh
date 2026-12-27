@@ -29,7 +29,7 @@ den_version=$(den --version | awk '{print $2}')
 
 ROOT=$(mktemp -d /tmp/den-nvim-integration.XXXXXX)
 chmod 700 "$ROOT"
-mkdir -p "$ROOT/home" "$ROOT/runtime" "$ROOT/config/den" "$ROOT/state" "$ROOT/zmx" "$ROOT/work"
+mkdir -p "$ROOT/home" "$ROOT/runtime" "$ROOT/config/den" "$ROOT/state" "$ROOT/cache" "$ROOT/zmx" "$ROOT/work"
 chmod 700 "$ROOT/runtime" "$ROOT/zmx"
 printf '[screen]\nbackend = "none"\n' > "$ROOT/config/den/den.toml"
 
@@ -37,17 +37,28 @@ HOME="$ROOT/home"
 XDG_RUNTIME_DIR="$ROOT/runtime"
 XDG_CONFIG_HOME="$ROOT/config"
 XDG_STATE_HOME="$ROOT/state"
+XDG_CACHE_HOME="$ROOT/cache"
 ZMX_DIR="$ROOT/zmx"
-export HOME XDG_RUNTIME_DIR XDG_CONFIG_HOME XDG_STATE_HOME ZMX_DIR
-unset DEN_SESSION DEN_WORKSPACE ZMX_SESSION NIRI_SOCKET
+export HOME XDG_RUNTIME_DIR XDG_CONFIG_HOME XDG_STATE_HOME XDG_CACHE_HOME ZMX_DIR
+unset DEN_SESSION DEN_WORKSPACE ZMX_SESSION NIRI_SOCKET WAYLAND_DISPLAY DISPLAY GHOSTTY_SURFACE_ID DEN_ROUTE DEN_CLIENT
 
-for var in HOME XDG_RUNTIME_DIR XDG_CONFIG_HOME XDG_STATE_HOME ZMX_DIR; do
+for var in HOME XDG_RUNTIME_DIR XDG_CONFIG_HOME XDG_STATE_HOME XDG_CACHE_HOME ZMX_DIR; do
   eval "value=\$$var"
   case "$value" in
     "$ROOT"/*) ;;
     *) fail "$var is not inside the private root: $value" ;;
   esac
 done
+
+if den ping > /dev/null 2>&1; then
+  fail "a den daemon is already reachable through the private environment"
+fi
+if [ -e "$XDG_RUNTIME_DIR/den.sock" ]; then
+  fail "private runtime dir already contains a den.sock"
+fi
+if [ -n "$(zmx list 2>/dev/null)" ]; then
+  fail "zmx already lists sessions in the private ZMX_DIR"
+fi
 
 DAEMON_PID=""
 cleanup() {
@@ -77,6 +88,7 @@ until den ping > "$ROOT/ping.txt" 2>&1; do
 done
 
 grep -q "compositor no" "$ROOT/ping.txt" || fail "daemon is not headless: $(cat "$ROOT/ping.txt")"
+grep -q "$ROOT/runtime/den.sock" "$ROOT/daemon.log" || fail "daemon is not serving the private socket"
 
 den open "$ROOT/work" -- /bin/bash > /dev/null
 

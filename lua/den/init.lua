@@ -34,6 +34,8 @@ if vim.env.DEN_SESSION and vim.g.clipboard == nil then vim.g.clipboard = "osc52"
 local busy = {}
 local quitting = false
 
+local function slug(text) return (text:gsub("[^%w._-]", "_")) end
+
 local function own() return vim.env.DEN_SESSION end
 
 local function title(tool) return tool end
@@ -93,6 +95,14 @@ vim.api.nvim_create_autocmd("UIEnter", {
   end,
 })
 
+function M.session_name(tool, dir)
+  return ("%s-%s:%s"):format(
+    vim.fn.sha256(dir):sub(1, 8),
+    slug(vim.fs.basename(dir)),
+    slug(tool)
+  )
+end
+
 function M.default_dir()
   if vim.env.DEN_WORKSPACE then return vim.fn.getcwd(-1, -1) end
   return vim.fn.getcwd()
@@ -101,8 +111,8 @@ end
 local function open(tool, argv, opts)
   local dir = opts.dir or M.default_dir()
   dir = vim.uv.fs_realpath(dir) or dir
-  local key = tool .. "\0" .. dir
-  if busy[key] or quitting then return false end
+  local name = M.session_name(tool, dir)
+  if busy[name] or quitting then return false end
   local configured = argv == nil or #argv == 0
   local function launch()
     if not configured and vim.fn.executable(argv[1]) == 0 then
@@ -110,29 +120,33 @@ local function open(tool, argv, opts)
       return nil
     end
     if vim.env.DEN_WORKSPACE and den.available() then
-      local name = den.tool(tool, dir, argv, { NVIM = address() })
-      if not name then return nil end
-      if name == own() then
+      if own() == vim.env.DEN_WORKSPACE .. ":" .. slug(tool) then
         notify(tool .. " is the session this Neovim runs in", vim.log.levels.WARN)
         return nil
       end
-      return den, name
+      local session = den.tool(tool, dir, argv, { NVIM = address() })
+      if not session then return nil end
+      if session == own() then
+        notify(tool .. " is the session this Neovim runs in", vim.log.levels.WARN)
+        return nil
+      end
+      return den, session
     end
     if configured then
       notify(tool .. " is a configured den tool and needs a den workspace", vim.log.levels.WARN)
       return nil
     end
     local args = vim.fn.sha256(table.concat(argv, "\0")):sub(1, 8)
-    if float.stale(key, args) then float.close(key) end
-    if float.focus(key) then return float, key end
-    if float.attach(key, argv, { cwd = dir, title = title(tool), args = args }) then return float, key end
+    if float.stale(name, args) then float.close(name) end
+    if float.focus(name) then return float, name end
+    if float.attach(name, argv, { cwd = dir, title = title(tool), args = args }) then return float, name end
   end
   local task = async.run(function() return launch() end)
-  busy[key] = task
-  local ok, target, name = async.pawait(task)
-  busy[key] = nil
+  busy[name] = task
+  local ok, target, target_name = async.pawait(task)
+  busy[name] = nil
   if not ok then error(target, 0) end
-  return target, name
+  return target, target_name
 end
 
 function M.open(tool, argv, opts)

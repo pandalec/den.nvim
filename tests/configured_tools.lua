@@ -20,6 +20,8 @@ end
 local system_calls = {}
 local notifications = {}
 local float_attach = {}
+local float_calls = {}
+local float_behavior = { stale = false, focus = false }
 
 vim.system = function(cmd, opts, on_exit)
   table.insert(system_calls, { cmd = cmd, opts = opts })
@@ -41,15 +43,27 @@ local executable_map = { den = 1, sh = 1, scooter = 1, lazygit = 1, yazi = 1, gr
 vim.fn.executable = function(name) return executable_map[name] or 0 end
 
 package.loaded["den.float"] = {
-  stale = function() return false end,
-  focus = function() return false end,
+  stale = function(name, args)
+    table.insert(float_calls, { op = "stale", name = name, args = args })
+    return float_behavior.stale
+  end,
+  focus = function(name)
+    table.insert(float_calls, { op = "focus", name = name })
+    return float_behavior.focus
+  end,
   attach = function(name, argv, opts)
     table.insert(float_attach, { name = name, argv = argv, opts = opts })
     return true
   end,
-  close = function() end,
-  ready = function() return true end,
-  send = function() return true end,
+  close = function(name) table.insert(float_calls, { op = "close", name = name }) end,
+  ready = function(name)
+    table.insert(float_calls, { op = "ready", name = name })
+    return true
+  end,
+  send = function(name, data)
+    table.insert(float_calls, { op = "send", name = name, data = data })
+    return true
+  end,
   hide_all = function() end,
   close_all = function() end,
 }
@@ -235,6 +249,66 @@ fbefore = #float_attach
 den.open("btop", { "sh" })
 check("outside den default floats with buffer cwd", wait_for(function() return #float_attach > fbefore end))
 eq("outside den keeps buffer cwd", float_attach[#float_attach].opts.cwd, buffer_dir)
+
+local function float_ops_since(op, mark)
+  local out = {}
+  for i = mark + 1, #float_calls do
+    if float_calls[i].op == op then table.insert(out, float_calls[i]) end
+  end
+  return out
+end
+
+local mark = #float_calls
+local fmark = #float_attach
+den.open("btop", { "sh" }, { dir = "/tmp" })
+check("outside den attach regression", wait_for(function() return #float_attach > fmark end))
+local attach_name = float_attach[#float_attach].name
+eq("float attach uses M.session_name", attach_name, den.session_name("btop", vim.uv.fs_realpath("/tmp") or "/tmp"))
+check("float name is filesystem-safe", attach_name:match("^%x+%-[%w._-]+:[%w._-]+$") ~= nil and not attach_name:find("\0", 1, true), attach_name)
+pump(50)
+
+mark = #float_calls
+fmark = #float_attach
+float_behavior.focus = true
+den.open("btop", { "sh" }, { dir = "/tmp" })
+check("outside den focus regression", wait_for(function() return #float_ops_since("focus", mark) > 0 end))
+eq("float focus uses the same name", float_ops_since("focus", mark)[1].name, attach_name)
+eq("float focus attaches nothing new", #float_attach, fmark)
+float_behavior.focus = false
+pump(50)
+
+mark = #float_calls
+fmark = #float_attach
+float_behavior.stale = true
+den.open("btop", { "sh", "-c", "echo stale" }, { dir = "/tmp" })
+check("outside den stale regression", wait_for(function() return #float_ops_since("close", mark) > 0 end))
+eq("float stale checks the same name", float_ops_since("stale", mark)[1].name, attach_name)
+eq("float stale closes the same name", float_ops_since("close", mark)[1].name, attach_name)
+eq("float stale re-attaches", #float_attach, fmark + 1)
+float_behavior.stale = false
+pump(50)
+
+mark = #float_calls
+den.send("btop", { "sh" }, "echo float-send", { dir = "/tmp" })
+check("outside den ready regression", wait_for(function() return #float_ops_since("ready", mark) > 0 end))
+check("outside den send regression", wait_for(function() return #float_ops_since("send", mark) > 0 end))
+eq("float ready uses the session_name key", float_ops_since("ready", mark)[1].name, attach_name)
+local float_send = float_ops_since("send", mark)[1]
+eq("float send uses the session_name key", float_send.name, attach_name)
+check("float send carries the payload", float_send.data:find("echo float-send", 1, true) ~= nil)
+pump(50)
+
+vim.env.DEN_WORKSPACE = "testws"
+vim.env.DEN_SESSION = "testws:alpha"
+local nmark = #notifications
+local smark = #system_calls
+den.open("alpha", { "sh" }, { dir = "/tmp" })
+check("self-open preflight warns", wait_for(function() return #notifications > nmark end))
+check("self-open preflight warning text", notifications[#notifications].msg:find("is the session this Neovim runs in", 1, true) ~= nil)
+pump(50)
+check("self-open preflight makes no den call", #system_calls == smark, vim.inspect(system_calls))
+vim.env.DEN_SESSION = nil
+vim.env.DEN_WORKSPACE = nil
 
 vim.env.DEN_WORKSPACE = "testws"
 vim.o.shell = "sh"

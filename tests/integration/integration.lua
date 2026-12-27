@@ -20,6 +20,9 @@ local function check(name, cond, detail)
   end
 end
 
+local notifications = {}
+vim.notify = function(msg, level) table.insert(notifications, tostring(msg)) end
+
 local den = require("den")
 local client = require("den.client")
 local tools = require("den.tools")
@@ -41,14 +44,14 @@ local function capture(name)
   return res.code == 0 and res.stdout or ""
 end
 
-local function tab_names()
+local function session_names(kind)
   local res = await_system({ "den", "list", "-j" })
   if res.code ~= 0 then return {} end
   local ok, list = pcall(vim.json.decode, res.stdout)
   if not ok or type(list) ~= "table" then return {} end
   local names = {}
   for _, entry in ipairs(list) do
-    if entry.kind == "tab" then names[entry.name] = true end
+    if not kind or entry.kind == kind then names[entry.name] = true end
   end
   return names
 end
@@ -65,7 +68,7 @@ async.run(function()
     local deadline = vim.uv.now() + 20000
     local names = {}
     while vim.uv.now() < deadline do
-      names = tab_names()
+      names = session_names("tab")
       if names[alpha] and names[shell] then break end
       async.sleep(200)
     end
@@ -89,6 +92,16 @@ async.run(function()
     check("shell_send delivered text to the shell tab", got_b)
     check("alpha marker absent from the shell tab", not capture(shell):find(MARKER_A, 1, true))
     check("shell marker absent from the alpha tab", not capture(alpha):find(MARKER_B, 1, true))
+
+    vim.env.DEN_SESSION = workspace .. ":selftest"
+    local nmark = #notifications
+    local before_all = session_names()
+    den.open("selftest", { "/bin/bash", "-i" }, { dir = dir })
+    async.sleep(1000)
+    local after_all = session_names()
+    check("self-open creates no additional session", vim.deep_equal(before_all, after_all), vim.inspect(after_all))
+    check("self-open warns", #notifications > nmark and notifications[#notifications]:find("is the session this Neovim runs in", 1, true) ~= nil, vim.inspect(notifications))
+    vim.env.DEN_SESSION = nil
   end)
   if not ok then
     table.insert(failures, "integration error")
