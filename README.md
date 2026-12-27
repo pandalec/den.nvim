@@ -64,5 +64,9 @@ identity checks when set. CI runs the unit suite and this lane on every push
 and pull request against den 0.10.12 and 0.11.0.
 
 At the tested HEAD both den-a VM lanes passed 10/10 (den 0.10.12 and den
-0.11.0) and the host-safe suite passed 174/174 on Neovim 0.13.0; CI evidence
-links are added to CHANGELOG.md once a pull request exists.
+0.11.0) and the host-safe suite passed 174/174 on Neovim 0.13.0. CI is green
+on pull request #4 (https://github.com/pandalec/den.nvim/pull/4): 174/174
+unit and 10/10 real-daemon integration at both den 0.10.12 and 0.11.0 (runs
+https://github.com/pandalec/den.nvim/actions/runs/52180555330 and
+https://github.com/pandalec/den.nvim/actions/runs/52180560362). Full evidence
+links are in CHANGELOG.md.
