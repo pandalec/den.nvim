@@ -1,0 +1,103 @@
+[
+  {
+    "attached": false,
+    "created": 1798392788,
+    "cwd": "file://pndpc/home/panda/Git/github.com/den.nvim",
+    "display": "neovim",
+    "kind": "tab",
+    "labels": {
+      "kind": "tab",
+      "tab": "659e133e",
+      "workspace": "2f54d0d2-den.nvim"
+    },
+    "name": "2f54d0d2-den.nvim:neovim",
+    "pid": 68949,
+    "screen_alive": false,
+    "workspace": "2f54d0d2-den.nvim"
+  },
+  {
+    "attached": false,
+    "created": 1798406747,
+    "cwd": "file://pndpc/tmp/den-iso.nePMcc/home/project",
+    "display": "project",
+    "kind": "workspace",
+    "labels": {
+      "kind": "workspace"
+    },
+    "name": "88788a34-project",
+    "pid": 344975
+  },
+  {
+    "attached": false,
+    "created": 1798406748,
+    "cwd": "file://pndpc/tmp/den-iso.nePMcc/home/project",
+    "display": "shell",
+    "kind": "tab",
+    "labels": {
+      "kind": "tab",
+      "tab": "77bafa9e",
+      "workspace": "88788a34-project"
+    },
+    "name": "88788a34-project:shell",
+    "pid": 345012,
+    "screen_alive": false,
+    "workspace": "88788a34-project"
+  },
+  {
+    "attached": false,
+    "created": 1797875916,
+    "cwd": "file://pandale.de/data/ntfy",
+    "display": "ntfy",
+    "host": "pandale.de",
+    "kind": "workspace",
+    "labels": {
+      "kind": "workspace"
+    },
+    "name": "6cfabae2-ntfy",
+    "pid": 879198,
+    "remote": true,
+    "screen_alive": false
+  },
+  {
+    "attached": true,
+    "created": 2,
+    "display": "neovim",
+    "kind": "tab",
+    "name": "54ad306d-.dotfiles:neovim",
+    "screen_alive": false,
+    "viewed_from": "den-android"
+  },
+  {
+    "attached": false,
+    "created": 1798392789,
+    "cwd": "file://pndpc/home/panda/Git/github.com/den.nvim",
+    "display": "top",
+    "kind": "tab",
+    "labels": {
+      "kind": "tab",
+      "tab": "0badf00d",
+      "workspace": "0badf00d-sandbox"
+    },
+    "name": "0badf00d-sandbox:top",
+    "pid": 68950,
+    "remote": false,
+    "screen_alive": false,
+    "workspace": "0badf00d-sandbox"
+  },
+  {
+    "attached": false,
+    "created": 1798392790,
+    "cwd": "file://pndpc/home/panda/Git/github.com/legacy",
+    "display": "neovim",
+    "kind": "tab",
+    "labels": {
+      "kind": "tab",
+      "tab": "1badb002",
+      "workspace": "1badb002-legacy"
+    },
+    "name": "1badb002-legacy:neovim",
+    "pid": 68951,
+    "project": "1badb002-legacy",
+    "screen_alive": false
+  }
+]
