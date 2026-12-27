@@ -19,10 +19,11 @@ end
 
 local system_calls = {}
 local notifications = {}
-local mock = { code = 0, stdout = "", stderr = "" }
+local mock = { code = 0, stdout = "", stderr = "", hang = false }
 
 vim.system = function(cmd, opts, on_exit)
   table.insert(system_calls, { cmd = cmd, opts = opts })
+  if mock.hang then return { pid = 1 } end
   if on_exit then on_exit({ code = mock.code, stdout = mock.stdout, stderr = mock.stderr }) end
   return { pid = 1 }
 end
@@ -142,6 +143,25 @@ nbefore = #notifications
 name = run_async(function() return client.tool("top", "/tmp", nil, nil) end)
 eq("tool unparseable reply returns nil", name, nil)
 check("tool unparseable reply notifies", #notifications > nbefore and notifications[#notifications].msg:find("unexpected output", 1, true) ~= nil)
+
+mock.stdout = "opened 0badf00d-sandbox:top\nopened other\n"
+nbefore = #notifications
+name = run_async(function() return client.tool("top", "/tmp", nil, nil) end)
+eq("tool rejects multiline output", name, nil)
+check("tool multiline output notifies", #notifications > nbefore and notifications[#notifications].msg:find("unexpected output", 1, true) ~= nil)
+
+mock.stdout = ""
+mock.hang = true
+client.tab_timeout = 200
+nbefore = #notifications
+local t0 = vim.uv.now()
+name = run_async(function() return client.tool("top", "/tmp", nil, nil) end)
+local elapsed = vim.uv.now() - t0
+eq("tool timeout returns nil", name, nil)
+check("tool timeout notifies", #notifications > nbefore and notifications[#notifications].msg:find("gave no answer", 1, true) ~= nil)
+check("tool timeout respected the deadline", elapsed >= 150 and elapsed < 3000, "elapsed=" .. elapsed)
+client.tab_timeout = 10000
+mock.hang = false
 
 client.focus("0badf00d-sandbox:top")
 eq("focus argv", last_cmd(), { "den", "focus", "0badf00d-sandbox:top" })

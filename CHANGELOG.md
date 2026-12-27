@@ -17,6 +17,10 @@ issues #2 and #3.
 - The readiness probe uses `den capture --visible`. The removed
   `den capture --screen` flag is gone, and exact-argv tests fail if it ever
   reappears.
+- `den tab` no longer fails silently: a timeout or unparseable reply now
+  raises a clear notification (noting the tab may still open and can be
+  retried), and the reply parser accepts exactly one output line, rejecting
+  multiline output.
 - `den list -j` parsing reads the current `workspace` field instead of the
   stale `project` field. Representative real fixtures cover `workspace`,
   `host`, absent/false `remote`, `remote=true`, and `viewed_from` entries.
@@ -30,7 +34,7 @@ issues #2 and #3.
 ### Timeout behavior (issue #3 investigation)
 
 The two-second `async.timeout` risk was reproduced against the real client
-before any change and did not reproduce as a leak on Neovim 0.13.0 nightly:
+before any change and did not reproduce as a leak on Neovim 0.13.0:
 vim.async's cooperative cancellation closes the `vim.system` handle, which
 terminates the direct child at the deadline, and late exit callbacks are
 dropped. Measured and pinned by `tests/timeout.lua`:
@@ -47,25 +51,39 @@ No timeout code was changed and no leak fix is claimed.
 
 ### Tests and CI
 
-- 64 tests in `tests/configured_tools.lua`, 45 contract tests in
+- 94 tests in `tests/configured_tools.lua`, 50 contract tests in
   `tests/client_contract.lua` (fixtures, exact argv, JSON parsing), 10 timeout
-  tests in `tests/timeout.lua`.
+  tests in `tests/timeout.lua`: 154 host-safe tests, all passing on
+  Neovim 0.13.0.
 - `.github/workflows/ci.yml` runs the unit/contract suite and a real-daemon
   integration lane on every push and pull request, against den 0.10.12
-  (minimum) and 0.11.0 (current) on GitHub-hosted runners. actions/checkout
-  is pinned to a full commit SHA, and every downloaded artifact (Neovim,
-  den/dend, zmx) is verified against a SHA-256 checksum before use.
+  (minimum) and 0.11.0 (current) on GitHub-hosted runners, with
+  `permissions: contents: read`. actions/checkout is pinned to a full commit
+  SHA, and every downloaded artifact (Neovim, den/dend, zmx) is verified
+  against a SHA-256 digest pinned in the workflow before use.
 - `tests/integration/run.sh` verifies in a headless, fully isolated daemon
   that `send()` and `shell_send()` deliver text to the correct tool tab and
   that `client.tool` returns the daemon's actual session name.
+- Concurrent `send()` calls for the same tool and directory now share the
+  in-flight open instead of dropping text as "still being opened". Both
+  payloads are delivered through one tab open; the order of two concurrent
+  sends is not guaranteed.
 
 ### Evidence
 
-Evidence links are added here before tagging: the pull request, its CI runs,
-and the integration lane output for both den versions.
+Verified so far, at the commit this release is tagged from:
+
+- Host-safe suite: 154/154 passing on Neovim 0.13.0 (94 + 50 + 10 above).
+- Real-daemon lane on the disposable VM den-a with den/dend 0.11.0:
+  10/10 checks passed, including both send paths landing in the correct tab
+  and the self-open guard creating no session. Headless (`compositor no`),
+  private HOME/XDG/ZMX state, default guest daemon untouched.
+- Pending: the den 0.10.12 minimum-version lane (requires a main-agent
+  controlled VM version switch), the CI runs (no pull request exists yet),
+  and the evidence URLs, which are added here before tagging.
 
 ## Requirements
 
 - Neovim 0.13+ (vim.async; tested with 0.13.0)
 - den >= 0.10.12 (minimum; source-verified, VM lane pending) and 0.11.0
-  (current; VM lane pending)
+  (current; VM lane passed on den-a)

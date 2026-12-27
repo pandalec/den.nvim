@@ -112,7 +112,13 @@ local function open(tool, argv, opts)
   local dir = opts.dir or M.default_dir()
   dir = vim.uv.fs_realpath(dir) or dir
   local name = M.session_name(tool, dir)
-  if busy[name] or quitting then return false end
+  if quitting then return false end
+  local inflight = busy[name]
+  if inflight then
+    local ok, target, target_name = async.pawait(inflight)
+    if not ok or not target then return nil end
+    return target, target_name
+  end
   local configured = argv == nil or #argv == 0
   local function launch()
     if not configured and vim.fn.executable(argv[1]) == 0 then

@@ -72,7 +72,7 @@ local elapsed = vim.uv.now() - t0
 local sh1, sl1 = readpid("p1.sh"), readpid("p1.sleep")
 check("slow call returns", done)
 check("slow call yields nil, not the late output", result ~= nil and result.ok and result.res == nil, vim.inspect(result))
-check("timeout fired near 2s", elapsed >= 1500 and elapsed < 15000, "elapsed=" .. elapsed)
+check("timeout fired near 2s", elapsed >= 1500 and elapsed < 3500, "elapsed=" .. elapsed)
 check("fake den was invoked", sh1 ~= nil)
 check("timed-out child is terminated", wait_dead(sh1, 3000))
 print(("INFO slow call elapsed=%dms child=%s grandchild=%s"):format(elapsed, tostring(sh1), tostring(sl1)))

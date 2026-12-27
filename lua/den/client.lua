@@ -8,7 +8,6 @@ end)
 local M = {}
 
 local TIMEOUT = 2000
-local TAB_TIMEOUT = 10000
 
 local function notify(msg, level)
   vim.schedule(function() vim.notify(msg, level) end)
@@ -92,6 +91,8 @@ local function detach_on_error(args, result)
   notify(("den %s failed: %s"):format(args[1], vim.trim(result.stderr or "")), vim.log.levels.ERROR)
 end
 
+M.tab_timeout = 10000
+
 function M.tool(name, dir, argv, env)
   local args = { "tab", name, dir }
   for key, value in pairs(env or {}) do table.insert(args, ("--env=%s=%s"):format(key, value)) end
@@ -99,14 +100,17 @@ function M.tool(name, dir, argv, env)
     table.insert(args, "--")
     vim.list_extend(args, argv)
   end
-  local result = await(args, nil, TAB_TIMEOUT)
-  if not result then return end
+  local result = await(args, nil, M.tab_timeout)
+  if not result then
+    notify("den tab gave no answer; the tab may still open, retry to attach to it", vim.log.levels.WARN)
+    return
+  end
   if result.code ~= 0 then
     notify(("den tab failed: %s"):format(vim.trim(result.stderr or "")), vim.log.levels.ERROR)
     return
   end
   local out = vim.trim(result.stdout or "")
-  local session = out:match("^opened (.+)$") or out:match("^(.+) already open$")
+  local session = out:match("^opened ([^\n]+)$") or out:match("^([^\n]+) already open$")
   if not session then
     notify("den tab returned unexpected output: " .. out, vim.log.levels.WARN)
     return

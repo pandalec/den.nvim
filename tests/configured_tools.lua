@@ -22,6 +22,7 @@ local notifications = {}
 local float_attach = {}
 local float_calls = {}
 local float_behavior = { stale = false, focus = false }
+local tab_delay = 0
 
 vim.system = function(cmd, opts, on_exit)
   table.insert(system_calls, { cmd = cmd, opts = opts })
@@ -33,7 +34,14 @@ vim.system = function(cmd, opts, on_exit)
   elseif cmd[1] == "den" and cmd[2] == "list" then
     stdout = "[]"
   end
-  if on_exit then on_exit({ code = 0, stdout = stdout, stderr = "" }) end
+  local result = { code = 0, stdout = stdout, stderr = "" }
+  if on_exit then
+    if tab_delay > 0 and cmd[1] == "den" and cmd[2] == "tab" then
+      vim.defer_fn(function() on_exit(result) end, tab_delay)
+    else
+      on_exit(result)
+    end
+  end
   return { pid = 1 }
 end
 
@@ -310,6 +318,40 @@ check("self-open preflight makes no den call", #system_calls == smark, vim.inspe
 vim.env.DEN_SESSION = nil
 vim.env.DEN_WORKSPACE = nil
 
+local function count_calls(sub, from)
+  local n = 0
+  for i = (from or 0) + 1, #system_calls do
+    local call = system_calls[i]
+    if call.cmd[1] == "den" and call.cmd[2] == sub then n = n + 1 end
+  end
+  return n
+end
+
+vim.env.DEN_WORKSPACE = "otherws"
+vim.env.DEN_SESSION = "testws:alpha"
+nmark = #notifications
+smark = #system_calls
+den.open("alpha", { "sh" }, { dir = "/tmp" })
+check("other-workspace open reaches den tab", wait_for(function() return count_calls("tab", smark) == 1 end))
+pump(50)
+eq("other-workspace open raises no warning", #notifications, nmark)
+vim.env.DEN_SESSION = nil
+vim.env.DEN_WORKSPACE = nil
+pump(50)
+
+vim.env.DEN_WORKSPACE = "otherws"
+vim.env.DEN_SESSION = "0badf00d-ws:alpha"
+nmark = #notifications
+smark = #system_calls
+den.open("alpha", { "sh" }, { dir = "/tmp" })
+check("post-launch backstop warns on own session", wait_for(function() return #notifications > nmark end))
+check("post-launch backstop warning text", notifications[#notifications].msg:find("is the session this Neovim runs in", 1, true) ~= nil)
+pump(50)
+eq("post-launch backstop made one den tab call", count_calls("tab", smark), 1)
+vim.env.DEN_SESSION = nil
+vim.env.DEN_WORKSPACE = nil
+pump(50)
+
 vim.env.DEN_WORKSPACE = "testws"
 vim.o.shell = "sh"
 
@@ -339,6 +381,31 @@ check("shell_send reaches den", wait_for(function()
 end))
 eq("shell_send targets the name den tab returned", send_call.cmd[3], "0badf00d-ws:shell")
 check("shell_send passes the payload on stdin", send_call.opts.stdin ~= nil and send_call.opts.stdin:find("echo via shell send", 1, true) ~= nil)
+
+tab_delay = 150
+nmark = #notifications
+smark = #system_calls
+den.send("alpha", { "sh" }, "echo first", { dir = "/tmp" })
+check("first concurrent send opens the tab", wait_for(function() return count_calls("tab", smark) == 1 end))
+den.send("alpha", { "sh" }, "echo second", { dir = "/tmp" })
+check("concurrent sends both deliver", wait_for(function() return count_calls("send", smark) == 2 end))
+eq("concurrent sends share one tab open", count_calls("tab", smark), 1)
+local payloads = {}
+for i = smark + 1, #system_calls do
+  local call = system_calls[i]
+  if call.cmd[1] == "den" and call.cmd[2] == "send" then table.insert(payloads, call.opts.stdin or "") end
+end
+eq("concurrent sends keep both payloads", #payloads, 2)
+local joined = table.concat(payloads, "\n")
+check("concurrent first payload delivered", joined:find("echo first", 1, true) ~= nil, vim.inspect(payloads))
+check("concurrent second payload delivered", joined:find("echo second", 1, true) ~= nil, vim.inspect(payloads))
+local dropped = false
+for i = nmark + 1, #notifications do
+  if notifications[i].msg:find("still being opened", 1, true) then dropped = true end
+end
+check("concurrent sends drop no text", not dropped, vim.inspect(notifications))
+tab_delay = 0
+pump(50)
 
 vim.env.DEN_WORKSPACE = nil
 

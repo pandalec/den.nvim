@@ -28,6 +28,17 @@ local client = require("den.client")
 local tools = require("den.tools")
 local async = vim.async
 
+local function sleep(ms)
+  async.await(function(done)
+    local timer = vim.uv.new_timer()
+    timer:start(ms, 0, vim.schedule_wrap(function()
+      timer:close()
+      done()
+    end))
+    return timer
+  end)
+end
+
 local MARKER_A = "DEN_NVIM_SEND_ALPHA_7f3a1c"
 local MARKER_B = "DEN_NVIM_SHELL_BETA_9c2e4b"
 
@@ -70,7 +81,7 @@ async.run(function()
     while vim.uv.now() < deadline do
       names = session_names("tab")
       if names[alpha] and names[shell] then break end
-      async.sleep(200)
+      sleep(200)
     end
     check("alpha tab exists in den list", names[alpha] == true, vim.inspect(names))
     check("shell tab exists in den list", names[shell] == true, vim.inspect(names))
@@ -86,7 +97,7 @@ async.run(function()
     while vim.uv.now() < deadline and not (got_a and got_b) do
       if not got_a and capture(alpha):find(MARKER_A, 1, true) then got_a = true end
       if not got_b and capture(shell):find(MARKER_B, 1, true) then got_b = true end
-      if not (got_a and got_b) then async.sleep(200) end
+      if not (got_a and got_b) then sleep(200) end
     end
     check("den.send delivered text to the alpha tab", got_a)
     check("shell_send delivered text to the shell tab", got_b)
@@ -97,7 +108,7 @@ async.run(function()
     local nmark = #notifications
     local before_all = session_names()
     den.open("selftest", { "/bin/bash", "-i" }, { dir = dir })
-    async.sleep(1000)
+    sleep(1000)
     local after_all = session_names()
     check("self-open creates no additional session", vim.deep_equal(before_all, after_all), vim.inspect(after_all))
     check("self-open warns", #notifications > nmark and notifications[#notifications]:find("is the session this Neovim runs in", 1, true) ~= nil, vim.inspect(notifications))
