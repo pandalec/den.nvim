@@ -11,7 +11,49 @@ jobs:
   unit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Check out exact event commit
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EVENT_REF: ${{ github.ref }}
+          EVENT_SHA: ${{ github.sha }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          echo "git version: $(git --version)"
+          if [ -n "$PR_NUMBER" ]; then
+            FETCH_REF="refs/pull/$PR_NUMBER/head"
+            EXPECT_SHA="$PR_HEAD_SHA"
+          else
+            FETCH_REF="$EVENT_REF"
+            EXPECT_SHA="$EVENT_SHA"
+          fi
+          echo "fetch ref: $FETCH_REF"
+          echo "expected sha: $EXPECT_SHA"
+          REFS_FILE="$RUNNER_TEMP/remote-refs.txt"
+          git ls-remote "https://github.com/$REPOSITORY.git" > "$REFS_FILE"
+          echo "--- remote ref advertisement (first 5 lines) ---"
+          head -5 "$REFS_FILE"
+          REMOTE_OID_LEN="$(head -1 "$REFS_FILE" | awk '{print length($1)}')"
+          case "$REMOTE_OID_LEN" in
+            64) OBJ_FORMAT=sha256 ;;
+            40) OBJ_FORMAT=sha1 ;;
+            *) echo "cannot determine remote object format" >&2; exit 1 ;;
+          esac
+          echo "remote object format: $OBJ_FORMAT"
+          git init -q --object-format="$OBJ_FORMAT" .
+          git remote add origin "https://github.com/$REPOSITORY.git"
+          git fetch --no-tags --depth=1 origin "+$FETCH_REF:refs/remotes/origin/checkout"
+          FETCHED="$(git rev-parse 'FETCH_HEAD^{commit}')"
+          if ! EXPECTED="$(git rev-parse --verify "$EXPECT_SHA^{commit}" 2>/dev/null)"; then
+            echo "expected object $EXPECT_SHA is not reachable from $FETCH_REF" >&2
+            exit 1
+          fi
+          echo "fetched commit: $FETCHED"
+          echo "expected commit: $EXPECTED"
+          test "$FETCHED" = "$EXPECTED"
+          git checkout -q --detach "$FETCHED"
+          echo "HEAD is now $(git rev-parse HEAD)"
       - name: Install Neovim 0.13.0
         run: |
           curl -fsSL -o nvim.tar.gz https://github.com/neovim/neovim/releases/download/v0.13.0/nvim-linux-x86_64.tar.gz
@@ -36,7 +78,49 @@ jobs:
           - den-version: "0.11.0"
             den-sha256: "930e6f4921e95969c1b527b7ec3de6cb3031fba192cfe82d857784edeb4dab40"
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Check out exact event commit
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EVENT_REF: ${{ github.ref }}
+          EVENT_SHA: ${{ github.sha }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          echo "git version: $(git --version)"
+          if [ -n "$PR_NUMBER" ]; then
+            FETCH_REF="refs/pull/$PR_NUMBER/head"
+            EXPECT_SHA="$PR_HEAD_SHA"
+          else
+            FETCH_REF="$EVENT_REF"
+            EXPECT_SHA="$EVENT_SHA"
+          fi
+          echo "fetch ref: $FETCH_REF"
+          echo "expected sha: $EXPECT_SHA"
+          REFS_FILE="$RUNNER_TEMP/remote-refs.txt"
+          git ls-remote "https://github.com/$REPOSITORY.git" > "$REFS_FILE"
+          echo "--- remote ref advertisement (first 5 lines) ---"
+          head -5 "$REFS_FILE"
+          REMOTE_OID_LEN="$(head -1 "$REFS_FILE" | awk '{print length($1)}')"
+          case "$REMOTE_OID_LEN" in
+            64) OBJ_FORMAT=sha256 ;;
+            40) OBJ_FORMAT=sha1 ;;
+            *) echo "cannot determine remote object format" >&2; exit 1 ;;
+          esac
+          echo "remote object format: $OBJ_FORMAT"
+          git init -q --object-format="$OBJ_FORMAT" .
+          git remote add origin "https://github.com/$REPOSITORY.git"
+          git fetch --no-tags --depth=1 origin "+$FETCH_REF:refs/remotes/origin/checkout"
+          FETCHED="$(git rev-parse 'FETCH_HEAD^{commit}')"
+          if ! EXPECTED="$(git rev-parse --verify "$EXPECT_SHA^{commit}" 2>/dev/null)"; then
+            echo "expected object $EXPECT_SHA is not reachable from $FETCH_REF" >&2
+            exit 1
+          fi
+          echo "fetched commit: $FETCHED"
+          echo "expected commit: $EXPECTED"
+          test "$FETCHED" = "$EXPECTED"
+          git checkout -q --detach "$FETCHED"
+          echo "HEAD is now $(git rev-parse HEAD)"
       - name: Install Neovim 0.13.0
         run: |
           curl -fsSL -o nvim.tar.gz https://github.com/neovim/neovim/releases/download/v0.13.0/nvim-linux-x86_64.tar.gz
