@@ -24,6 +24,8 @@ for bin in den dend zmx nvim bash python3; do
   command -v "$bin" >/dev/null 2>&1 || fail "missing required binary: $bin"
 done
 
+REPO=$(cd "$(dirname "$0")/../.." && pwd) || fail "cannot resolve the repository root"
+
 den_version=$(den --version | awk '{print $2}')
 [ "$den_version" = "$EXPECT_DEN_VERSION" ] || fail "den version $den_version does not match $EXPECT_DEN_VERSION"
 
@@ -95,7 +97,6 @@ den open "$ROOT/work" -- /bin/bash > /dev/null
 WORKSPACE=$(den list -j | python3 -c 'import json,sys; print([e["name"] for e in json.load(sys.stdin) if e["kind"] == "workspace"][0])') || fail "could not read den list -j"
 [ -n "$WORKSPACE" ] || fail "no workspace found after den open"
 
-REPO=$(cd "$(dirname "$0")/../.." && pwd)
 DEN_TEST_REPO="$REPO"
 DEN_TEST_DIR="$ROOT/work"
 DEN_TEST_WORKSPACE="$WORKSPACE"
