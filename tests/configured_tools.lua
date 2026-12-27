@@ -23,7 +23,15 @@ local float_attach = {}
 
 vim.system = function(cmd, opts, on_exit)
   table.insert(system_calls, { cmd = cmd, opts = opts })
-  if on_exit then on_exit({ code = 0, stdout = "", stderr = "" }) end
+  local stdout = ""
+  if cmd[1] == "den" and cmd[2] == "tab" then
+    stdout = "opened 0badf00d-ws:" .. cmd[3] .. "\n"
+  elseif cmd[1] == "den" and cmd[2] == "capture" then
+    stdout = "\27[?2004h\27[?2004l"
+  elseif cmd[1] == "den" and cmd[2] == "list" then
+    stdout = "[]"
+  end
+  if on_exit then on_exit({ code = 0, stdout = stdout, stderr = "" }) end
   return { pid = 1 }
 end
 
@@ -53,6 +61,18 @@ local den = require("den")
 local client = require("den.client")
 local tools = require("den.tools")
 
+local async = vim.async
+
+local function run_async(fn)
+  local done, result = false, nil
+  async.run(function()
+    result = fn()
+    done = true
+  end)
+  vim.wait(3000, function() return done end, 10)
+  return result
+end
+
 local function pump(ms) vim.wait(ms or 100, function() return false end, 10) end
 
 local function wait_for(cond)
@@ -75,19 +95,20 @@ end
 
 local function last_cmd() return system_calls[#system_calls].cmd end
 
-client.tool("lazygit", "/tmp", nil, { NVIM = "sock" })
+local tool_name = run_async(function() return client.tool("lazygit", "/tmp", nil, { NVIM = "sock" }) end)
+eq("client tool returns den reported name", tool_name, "0badf00d-ws:lazygit")
 local c = last_cmd()
 eq("client nil argv prefix", { c[1], c[2], c[3], c[4] }, { "den", "tab", "lazygit", "/tmp" })
 eq("client nil argv env", c[5], "--env=NVIM=sock")
 eq("client nil argv length", #c, 5)
 check("client nil argv omits --", dashdash(c) == nil, vim.inspect(c))
 
-client.tool("yazi", "/tmp", {}, nil)
+run_async(function() client.tool("yazi", "/tmp", {}, nil) end)
 c = last_cmd()
 eq("client empty argv length", #c, 4)
 check("client empty argv omits --", dashdash(c) == nil, vim.inspect(c))
 
-client.tool("scooter", "/tmp", { "scooter", "--hidden" }, { NVIM = "sock" })
+run_async(function() client.tool("scooter", "/tmp", { "scooter", "--hidden" }, { NVIM = "sock" }) end)
 c = last_cmd()
 local i = dashdash(c)
 check("client explicit argv keeps --", i ~= nil, vim.inspect(c))
@@ -214,6 +235,38 @@ fbefore = #float_attach
 den.open("btop", { "sh" })
 check("outside den default floats with buffer cwd", wait_for(function() return #float_attach > fbefore end))
 eq("outside den keeps buffer cwd", float_attach[#float_attach].opts.cwd, buffer_dir)
+
+vim.env.DEN_WORKSPACE = "testws"
+vim.o.shell = "sh"
+
+local function find_send(from)
+  for i = from + 1, #system_calls do
+    local call = system_calls[i]
+    if call.cmd[1] == "den" and call.cmd[2] == "send" then return call end
+  end
+end
+
+before = #system_calls
+den.send("alpha", { "sh" }, "echo hello", { dir = "/tmp" })
+local send_call
+check("den.send reaches den", wait_for(function()
+  send_call = find_send(before)
+  return send_call ~= nil
+end))
+eq("den.send targets the name den tab returned", send_call.cmd[3], "0badf00d-ws:alpha")
+eq("den.send argv", { send_call.cmd[1], send_call.cmd[2] }, { "den", "send" })
+check("den.send passes the payload on stdin", send_call.opts.stdin ~= nil and send_call.opts.stdin:find("echo hello", 1, true) ~= nil)
+
+before = #system_calls
+tools.shell_send("", "echo via shell send")
+check("shell_send reaches den", wait_for(function()
+  send_call = find_send(before)
+  return send_call ~= nil
+end))
+eq("shell_send targets the name den tab returned", send_call.cmd[3], "0badf00d-ws:shell")
+check("shell_send passes the payload on stdin", send_call.opts.stdin ~= nil and send_call.opts.stdin:find("echo via shell send", 1, true) ~= nil)
+
+vim.env.DEN_WORKSPACE = nil
 
 vim.cmd("bcd!")
 vim.cmd("cd " .. vim.fn.fnameescape(previous_cwd))

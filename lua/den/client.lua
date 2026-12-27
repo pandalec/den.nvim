@@ -8,6 +8,7 @@ end)
 local M = {}
 
 local TIMEOUT = 2000
+local TAB_TIMEOUT = 10000
 
 local function notify(msg, level)
   vim.schedule(function() vim.notify(msg, level) end)
@@ -28,11 +29,11 @@ local function main_loop()
   end)
 end
 
-local function await(args, opts)
+local function await(args, opts, timeout)
   local cmd = vim.list_extend({ "den" }, args)
   local guard = async.run(function()
     local task = async.run(function() return syswait(cmd, vim.tbl_extend("force", { text = true }, opts or {})) end)
-    local result = async.timeout(TIMEOUT, task)
+    local result = async.timeout(timeout or TIMEOUT, task)
     main_loop()
     return result
   end)
@@ -61,7 +62,7 @@ function M.sessions()
         attached = info.attached == true,
         created = info.created,
         cwd = info.cwd,
-        project = info.project,
+        workspace = info.workspace,
         labels = info.labels or {},
       }
     end
@@ -92,13 +93,25 @@ local function detach_on_error(args, result)
 end
 
 function M.tool(name, dir, argv, env)
-  local cmd = { "den", "tab", name, dir }
-  for key, value in pairs(env or {}) do table.insert(cmd, ("--env=%s=%s"):format(key, value)) end
+  local args = { "tab", name, dir }
+  for key, value in pairs(env or {}) do table.insert(args, ("--env=%s=%s"):format(key, value)) end
   if argv and #argv > 0 then
-    table.insert(cmd, "--")
-    vim.list_extend(cmd, argv)
+    table.insert(args, "--")
+    vim.list_extend(args, argv)
   end
-  vim.system(cmd, { text = true }, function(result) detach_on_error({ "tab" }, result) end)
+  local result = await(args, nil, TAB_TIMEOUT)
+  if not result then return end
+  if result.code ~= 0 then
+    notify(("den tab failed: %s"):format(vim.trim(result.stderr or "")), vim.log.levels.ERROR)
+    return
+  end
+  local out = vim.trim(result.stdout or "")
+  local session = out:match("^opened (.+)$") or out:match("^(.+) already open$")
+  if not session then
+    notify("den tab returned unexpected output: " .. out, vim.log.levels.WARN)
+    return
+  end
+  return session
 end
 
 function M.focus(name)
@@ -106,7 +119,7 @@ function M.focus(name)
 end
 
 function M.ready(name)
-  local screen = run({ "capture", "--screen", name })
+  local screen = run({ "capture", "--visible", name })
   return screen ~= nil and screen:find("\27[?2004h", 1, true) ~= nil
 end
 
