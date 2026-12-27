@@ -10,9 +10,12 @@ phone.
 
 ## Requirements
 
-- Neovim nightly (uses `vim.async`)
+- Neovim nightly (uses `vim.async`; tested with 0.13.0)
 - `den` >= 0.10.12 (`DEN_SESSION` / `DEN_WORKSPACE` are exported into tool
-  processes, so the identity survives `:restart`)
+  processes, so the identity survives `:restart`). The plugin reads the session
+  name that `den tab` prints, probes readiness with `den capture --visible`,
+  and parses the `workspace` field of `den list -j`; all three are present in
+  0.10.12 and later. 0.10.12 and 0.11.0 are exercised by the integration lane.
 
 ## Usage
 
@@ -39,3 +42,21 @@ Inside a den session Neovim copies through the terminal (OSC 52): the session
 can be drawn on another machine's screen, where a local `wl-copy` would fill
 that machine's clipboard instead of the one in front of you. This is a default
 only - a `vim.g.clipboard` of your own wins.
+
+## Testing
+
+Unit and contract tests mock `vim.system` and need no den daemon:
+
+```sh
+for t in tests/*.lua; do nvim --headless -l "$t"; done
+```
+
+`tests/integration/run.sh` is the real-daemon lane: it starts a headless dend
+(`screen.backend = "none"`) with private `HOME`, `XDG_CONFIG_HOME`,
+`XDG_STATE_HOME`, `XDG_RUNTIME_DIR` and `ZMX_DIR`, opens a workspace, and
+verifies that `send()` and `shell_send()` deliver text to the correct tool tab.
+Run it only inside a disposable VM or a CI runner, never on a machine with
+active den sessions. It requires `EXPECT_DEN_VERSION` and checks the installed
+`den --version` against it; `EXPECT_HOSTNAME` and `ASSIGNMENT_MARKER` add
+identity checks when set. CI runs the unit suite and this lane on every push
+and pull request against den 0.10.12 and 0.11.0.
